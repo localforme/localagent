@@ -1,5 +1,24 @@
 # LOKAL AI-pakke (ingen internet, ingen admin-rettigheter)
 
+## STEG 0 – Last ned de store filene (én gang, på en PC med internett)
+De store filene er ikke i Git-repoet (for store for GitHub), så last dem ned
+direkte fra kilde og legg i denne mappen (`local-ai-kit/`):
+
+1. **llama.cpp (CPU-versjon)** – ~25 MB:
+   https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-x64.zip
+2. **llama.cpp (Vulkan/iGPU-versjon, valgfritt men raskere)** – ~39 MB:
+   https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip
+3. **Qwen2.5-1.5B-modell (anbefalt, støtter norsk)** – ~986 MB:
+   https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+   Alternativ: Llama-3.2-1B (~808 MB):
+   https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf
+   (krever gratis HuggingFace-konto)
+
+Hvis jobblaptopen faktisk har internettilgang til disse sidene, kan du laste
+ned direkte der – ingen admin-rettigheter nødvendig.
+
+---
+
 Alt du trenger for å kjøre en AI-modell lokalt på laptopen din
 (Intel Core 5 120U, 16 GB RAM, Intel iGPU, Windows).
 
