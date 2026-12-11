@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lokal AI – Chat</title>
+<style>
+:root{--bg:#0f1420;--panel:#171e2e;--txt:#e8ecf5;--mut:#8b96ad;--acc:#4f8cff;--me:#26436e;--ok:#3fbf6f;--warn:#e0a63c}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--txt);height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);border-bottom:1px solid #232c42}
+header h1{font-size:16px;margin:0;font-weight:600}
+#chip{margin-left:auto;font-size:12px;padding:4px 10px;border-radius:20px;background:#232c42;color:var(--mut)}
+#chip.ok{background:#173826;color:var(--ok)}
+#chip.bad{background:#3a2020;color:#ff7a7a}
+main{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:78%;padding:10px 14px;border-radius:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.msg.u{align-self:flex-end;background:var(--me)}
+.msg.a{align-self:flex-start;background:var(--panel)}
+.msg .who{font-size:11px;color:var(--mut);margin-bottom:4px}
+footer{padding:12px 16px;background:var(--panel);border-top:1px solid #232c42;display:flex;gap:8px}
+textarea{flex:1;resize:none;height:56px;background:#0d1220;color:var(--txt);border:1px solid #2a3550;border-radius:10px;padding:10px;font:inherit}
+textarea:focus{outline:none;border-color:var(--acc)}
+button{background:var(--acc);border:none;color:#fff;border-radius:10px;padding:0 18px;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.hint{padding:8px 16px;font-size:12px;color:var(--warn);background:#241d10;display:none}
+code{background:#0d1220;padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🖥️ Lokal AI</h1>
+  <span id="chip">søker server …</span>
+</header>
+<div class="hint" id="hint"></div>
+<main id="log"></main>
+<footer>
+  <textarea id="inp" placeholder="Skriv til AI-en … (Enter = send, Shift+Enter = ny linje)"></textarea>
+  <button id="send">Send</button>
+</footer>
+<script>
+"use strict";
+const BASE = localStorage.getItem("localai_url") || "http://127.0.0.1:8080";
+let hist = [];           // {role, content}
+const $=id=>document.getElementById(id);
+const chip=$("chip"), log=$("log"), hint=$("hint");
+
+function setChip(t,c){chip.textContent=t;chip.className=c||"";}
+function showHint(t){hint.style.display=t?"block":"none";hint.textContent=t||"";}
+function bubble(role,text){
+  const d=document.createElement("div");
+  d.className="msg "+(role==="user"?"u":"a");
+  d.innerHTML='<div class="who">'+(role==="user"?"Deg":"AI")+'</div>';
+  const b=document.createElement("div"); b.textContent=text; d.appendChild(b);
+  log.appendChild(d); log.scrollTop=log.scrollHeight; return b;
+}
+
+async function ping(){
+  try{
+    const r=await fetch(BASE+"/v1/models",{signal:AbortSignal.timeout(2500)});
+    if(!r.ok) throw 0;
+    const j=await r.json();
+    const m=(j.data&&j.data[0]&&j.data[0].id)||"modell";
+    setChip("● tilkoblet · "+m.split("/").pop(),"ok");
+    showHint("");
+    return true;
+  }catch(e){
+    setChip("● frakoblet","bad");
+    showHint("Ingen server på "+BASE+" — dobbeltklikk start.bat, eller rediger nettadressen øverst i denne filen (BASE-variabelen).");
+    return false;
+  }
+}
+ping(); setInterval(()=>{if(!busy)ping();},8000);
+
+let busy=false;
+async function send(){
+  const inp=$("inp"); const text=inp.value.trim();
+  if(!text||busy) return;
+  if(!(await ping())) return;
+  busy=true; $("send").disabled=true; inp.value="";
+  bubble("user",text); hist.push({role:"user",content:text});
+  const out=bubble("assistant","…");
+  try{
+    const r=await fetch(BASE+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({messages:[{role:"system",content:"Du er en hjelpsom assistent. Svar på brukerens språk."},...hist],stream:true,max_tokens:700,temperature:0.7})});
+    if(!r.ok||!r.body) throw new Error("HTTP "+r.status);
+    const rd=r.body.getReader(); const dec=new TextDecoder(); let buf="",full="";
+    while(true){
+      const {done,value}=await rd.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      const lines=buf.split("\n"); buf=lines.pop();
+      for(const ln of lines){
+        const s=ln.trim(); if(!s.startsWith("data:")) continue;
+        const p=s.slice(5).trim(); if(p==="[DONE]") continue;
+        try{
+          const d=JSON.parse(p);
+          const t=d.choices&&d.choices[0]&&d.choices[0].delta&&d.choices[0].delta.content;
+          if(t){full+=t;out.textContent=full;log.scrollTop=log.scrollHeight;}
+        }catch(_){}
+      }
+    }
+    if(!full) out.textContent="(tomt svar)";
+    hist.push({role:"assistant",content:full});
+  }catch(e){
+    out.textContent="Feil: "+e.message+"\nPrøv å lukke og åpne start.bat-vinduet på nytt.";
+  }finally{busy=false;$("send").disabled=false;inp.focus();}
+}
+$("send").onclick=send;
+$("inp").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}});
+</script>
+</body>
+</html>
